@@ -1,13 +1,5 @@
-from fastapi import FastAPI
+"""Lets `uvicorn main:app` and `fastapi dev` work from the project root."""
 
-app = FastAPI(title="Hospital Management System", description="API for managing hospital operations", version="1.0.0")
+from app.main import app
 
-
-@app.get("/")
-def read_root():
-    return {"Hello": "World"}
-
-
-@app.get("/items/{item_id}")
-def read_item(item_id: int, q: str | None = None):
-    return {"item_id": item_id, "q": q}
+__all__ = ["app"]

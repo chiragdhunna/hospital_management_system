@@ -1,200 +1,127 @@
 # Hospital Management System
 
-This repository is a practice project for learning FastAPI by building the backend for a hospital management system.
+The backend of a hospital management system, built with FastAPI. It is a practice project, structured like a real service.
 
-The goal is to design a clean, maintainable API that can support the core workflows of a hospital, including patient registration, doctor management, appointments, admissions, medical records, and billing. The project is intentionally structured like a real backend service so it can be used to practice API design, database modeling, validation, authentication, and scalable Python application patterns.
+It covers patient registration, doctors and departments, appointments, admissions and discharge, medical records, prescriptions, billing and payments, with staff logins and role-based access.
 
-## Project Goals
+## Tech stack
 
-- Learn FastAPI by building a realistic backend application.
-- Practice writing REST APIs with validation, dependency injection, and layered architecture.
-- Model common hospital workflows in a way that is easy to extend.
-- Keep the codebase organized so future features can be added without rewriting the core structure.
+- FastAPI and Uvicorn
+- Pydantic for validation
+- SQLAlchemy 2 and Alembic migrations
+- PostgreSQL, or SQLite for local development
+- JWT access tokens and Argon2 password hashing
+- pytest
 
-## What This Backend Covers
+## Getting started
 
-This system is planned to manage the main operational parts of a hospital:
+You need Python 3.12 or newer.
 
-- Patient registration and profile management
-- Doctor and staff records
-- Department and specialization data
-- Appointment scheduling and status tracking
-- Inpatient admission and discharge flow
-- Medical history and clinical notes
-- Prescription and treatment records
-- Billing, invoices, and payment tracking
-- Authentication and role-based access control
+```bash
+python -m venv .venv
+.venv\Scripts\activate          # Windows
+source .venv/bin/activate       # Linux and macOS
+pip install -r requirements-dev.txt
+```
 
-## Planned Tech Stack
+Copy `.env.example` to `.env` and set `SECRET_KEY`. This prints a suitable value:
 
-- FastAPI for the API framework
-- Pydantic for request and response validation
-- SQLAlchemy or SQLModel for persistence
-- Alembic for database migrations
-- PostgreSQL for the database
-- Uvicorn as the ASGI server
-- JWT-based authentication for protected endpoints
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
 
-## Suggested Project Structure
+Create the tables and the first admin, then start the server:
 
-The codebase will follow a modular layout so each business area stays separate:
+```bash
+alembic upgrade head
+python -m app.create_admin
+uvicorn main:app --reload
+```
 
-- `app/main.py` for application startup and route registration
-- `app/core/` for configuration, security, and shared utilities
-- `app/models/` for database models
-- `app/schemas/` for request and response schemas
-- `app/api/` for route handlers
-- `app/services/` for business logic
-- `app/crud/` for database operations
-- `app/db/` for session and engine setup
-- `app/tests/` for automated tests
+Open http://127.0.0.1:8000/docs, select **Authorize** and sign in with the admin's email and password. Further accounts are created with `POST /auth/register`.
 
-## Core API Modules
+### Settings
 
-### Authentication
+| Variable | Default | Purpose |
+|---|---|---|
+| `SECRET_KEY` | none, required | Signs access tokens; at least 32 characters |
+| `DATABASE_URL` | `sqlite:///./hospital.db` | For PostgreSQL: `postgresql+psycopg://user:password@host:5432/hospital` |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | `60` | How long a login lasts |
+| `HOSPITAL_TIMEZONE` | `UTC` | Time zone of the doctors' weekly availability, such as `Asia/Kolkata` |
 
-This module will handle user login and access control for staff members such as admins, doctors, and receptionists.
+Use PostgreSQL for anything beyond local development. The row locks that stop two simultaneous requests from booking the same slot or overpaying a bill have no effect on SQLite.
 
-Planned endpoints:
+### Tests
 
-- `POST /auth/register` to create a new user account
-- `POST /auth/login` to issue access tokens
-- `GET /auth/me` to return the current logged-in user
-- `POST /auth/logout` to invalidate the current session if token revocation is implemented
+```bash
+pytest
+```
 
-### Patients
+Tests use an in-memory SQLite database. To run them on PostgreSQL, including the concurrency test, point `TEST_DATABASE_URL` at an **empty** database. The tests drop its tables.
 
-This module stores patient demographics, contact information, emergency contacts, and basic medical details.
+## Project structure
 
-Planned endpoints:
+```text
+app/
+  main.py          Application, routers and error handlers
+  create_admin.py  Command that creates an admin account
+  core/            Settings, security and errors
+  db/              Engine, session and column types
+  models/          Database tables
+  schemas/         Request and response bodies
+  crud/            Database queries
+  services/        Business rules
+  api/             Route handlers and permissions
+  tests/           Automated tests
+alembic/           Database migrations
+```
 
-- `POST /patients` to create a patient record
-- `GET /patients` to list patients
-- `GET /patients/{patient_id}` to fetch a single patient
-- `PUT /patients/{patient_id}` to update a patient record
-- `DELETE /patients/{patient_id}` to remove or deactivate a patient
+## API
 
-### Doctors
+Every endpoint except `POST /auth/login` and `GET /` needs an access token.
 
-This module manages doctor profiles, departments, qualifications, and consultation availability.
+| Module | Endpoints |
+|---|---|
+| Authentication | `POST /auth/register`, `POST /auth/login`, `GET /auth/me`, `POST /auth/logout` |
+| Patients | `POST` and `GET /patients`; `GET`, `PUT` and `DELETE /patients/{patient_id}` |
+| Doctors | `POST` and `GET /doctors`; `GET`, `PUT` and `DELETE /doctors/{doctor_id}` |
+| Departments | `POST` and `GET /departments`; `GET`, `PUT` and `DELETE /departments/{department_id}` |
+| Appointments | `POST` and `GET /appointments`; `GET`, `PUT` and `DELETE /appointments/{appointment_id}` |
+| Admissions | `POST` and `GET /admissions`; `GET` and `PUT /admissions/{admission_id}`; `POST /admissions/{admission_id}/discharge` |
+| Medical records | `POST` and `GET /medical-records`; `GET`, `PUT` and `DELETE /medical-records/{record_id}` |
+| Prescriptions | `POST` and `GET /prescriptions`; `GET`, `PUT` and `DELETE /prescriptions/{prescription_id}` |
+| Billing | `POST` and `GET /bills`; `GET` and `PUT /bills/{bill_id}`; `POST /bills/{bill_id}/payment` |
 
-Planned endpoints:
+- Lists return `items`, `total`, `limit` and `offset`, and accept filters shown in `/docs`.
+- `PUT` changes only the fields you send.
+- Dates with a time must include an offset, such as `2027-01-15T10:30:00+05:30`.
+- Amounts are returned as strings, such as `"560.00"`, so they stay exact.
 
-- `POST /doctors` to create a doctor profile
-- `GET /doctors` to list doctors
-- `GET /doctors/{doctor_id}` to fetch doctor details
-- `PUT /doctors/{doctor_id}` to update doctor information
-- `DELETE /doctors/{doctor_id}` to remove or deactivate a doctor
+### Who can do what
 
-### Departments
+| | Admin | Doctor | Nurse | Receptionist |
+|---|---|---|---|---|
+| Create staff accounts | Yes | | | |
+| Manage departments and doctors | Yes | View | View | View |
+| Register and edit patients | Yes | View | Yes | Yes |
+| Deactivate patients | Yes | | | |
+| Appointments | Yes | Own | Yes | Yes |
+| Admit and move patients | Yes | Own | Yes | Yes |
+| Discharge patients | Yes | Own | | |
+| Medical records | Yes | View all, write own | View | |
+| Delete medical records | Yes | | | |
+| Prescriptions | Yes | View all, write own | View | |
+| Bills and payments | Yes | | | Yes |
 
-This module organizes the hospital into functional units such as cardiology, pediatrics, and orthopedics.
+"Own" limits changes; doctors can view all appointments and admissions. A doctor's account must be linked to their doctor profile through `user_id` before they can change anything.
 
-Planned endpoints:
+### Rules worth knowing
 
-- `POST /departments` to create a department
-- `GET /departments` to list departments
-- `GET /departments/{department_id}` to fetch department details
-- `PUT /departments/{department_id}` to update a department
-- `DELETE /departments/{department_id}` to remove a department
+- **Appointments:** a doctor or patient cannot have two at once, and a booking must fit the doctor's weekly availability if any is set. Completed, cancelled and missed are final. Deleting an appointment cancels it.
+- **Admissions:** one open admission per patient and one patient per bed, enforced by the database.
+- **Patients and doctors:** deleting deactivates them so their history survives. It is refused while they have upcoming appointments or an open admission.
+- **Bills:** totals and payment status are calculated. Overpaying is refused, and once a payment is recorded only the notes can change.
 
-### Appointments
+## Not included
 
-This module manages patient bookings with doctors and supports scheduling workflows.
-
-Planned endpoints:
-
-- `POST /appointments` to book an appointment
-- `GET /appointments` to list appointments
-- `GET /appointments/{appointment_id}` to fetch one appointment
-- `PUT /appointments/{appointment_id}` to reschedule or update status
-- `DELETE /appointments/{appointment_id}` to cancel an appointment
-
-Common appointment fields will include:
-
-- Patient
-- Doctor
-- Appointment date and time
-- Visit reason
-- Status such as booked, completed, cancelled, or missed
-
-### Admissions
-
-This module handles inpatient admission, ward assignment, and discharge flow.
-
-Planned endpoints:
-
-- `POST /admissions` to admit a patient
-- `GET /admissions` to list admissions
-- `GET /admissions/{admission_id}` to fetch admission details
-- `PUT /admissions/{admission_id}` to update admission information
-- `POST /admissions/{admission_id}/discharge` to discharge a patient
-
-### Medical Records
-
-This module stores clinical notes, diagnoses, treatment plans, and patient history.
-
-Planned endpoints:
-
-- `POST /medical-records` to create a medical record entry
-- `GET /medical-records` to list records
-- `GET /medical-records/{record_id}` to fetch a record
-- `PUT /medical-records/{record_id}` to update a record
-- `DELETE /medical-records/{record_id}` to delete a record if allowed
-
-### Prescriptions
-
-This module tracks medicines prescribed during consultations or admissions.
-
-Planned endpoints:
-
-- `POST /prescriptions` to create a prescription
-- `GET /prescriptions` to list prescriptions
-- `GET /prescriptions/{prescription_id}` to fetch prescription details
-- `PUT /prescriptions/{prescription_id}` to update a prescription
-- `DELETE /prescriptions/{prescription_id}` to remove a prescription
-
-### Billing
-
-This module manages invoices, charges, and payment status for patient services.
-
-Planned endpoints:
-
-- `POST /bills` to create a bill or invoice
-- `GET /bills` to list bills
-- `GET /bills/{bill_id}` to fetch bill details
-- `PUT /bills/{bill_id}` to update bill information
-- `POST /bills/{bill_id}/payment` to record a payment
-
-## API Design Principles
-
-- Use consistent REST naming conventions.
-- Return clear response models for every endpoint.
-- Validate all incoming data using Pydantic schemas.
-- Keep business logic out of route handlers.
-- Separate database access from service logic.
-- Use proper HTTP status codes and meaningful error responses.
-
-## Security Considerations
-
-Since this is a hospital-related system, security is important even in a practice project.
-
-- Protect sensitive endpoints with authentication.
-- Restrict actions by role, such as admin, doctor, nurse, or receptionist.
-- Avoid exposing private patient data unnecessarily.
-- Store passwords securely using hashing.
-- Use environment variables for secrets and database credentials.
-
-## Development Roadmap
-
-1. Set up the FastAPI project structure.
-2. Configure the database and migrations.
-3. Build authentication and user roles.
-4. Implement patient, doctor, and department APIs.
-5. Add appointment and admission workflows.
-6. Add medical record, prescription, and billing features.
-7. Write tests and improve validation.
-
-## Notes
-
-This repository is still in an early learning stage, so the API surface may expand as the project grows. The current intent is to build a realistic backend that demonstrates how a production-style hospital management service could be organized with FastAPI.
+There is no endpoint yet to change a password or deactivate a staff account, no rate limit on logins, no refunds, and no audit log of who viewed or changed a record. Add these, and serve the API over HTTPS, before using it with real patient data.
